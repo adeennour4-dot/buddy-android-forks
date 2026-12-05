@@ -1,5 +1,6 @@
 package app.buddy.assistant;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,7 +14,9 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -21,6 +24,8 @@ import static app.buddy.assistant.Ui.*;
 
 /** Settings → Agents and models → Models on this phone: download a model and pick where it runs (see OnPhone). */
 public class OnPhoneActivity extends Screen {
+    private static final int REQ_PICK_GGUF = 4711;
+
     private LinearLayout body;
     private OnPhonePanel panel;
 
@@ -50,7 +55,52 @@ public class OnPhoneActivity extends Screen {
         frame.setFitsSystemWindows(true);
         frame.addView(root);
         setContentView(protect(frame)); // the user's own: downloads of GBs and the engine
+
+        // --- Import GGUF button (added before the panel so it shows at the top) ---
+        Button importBtn = new Button(this);
+        importBtn.setText("Import GGUF from storage");
+        importBtn.setAllCaps(false);
+        importBtn.setOnClickListener(v -> pickGguf());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(this, 8), 0, dp(this, 12));
+        body.addView(importBtn, lp);
+        // --------------------------------------------------------------------------
+
         panel = new OnPhonePanel(this, body, true);
+    }
+
+    private void pickGguf() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_PICK_GGUF);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK_GGUF || res != RESULT_OK
+                || data == null || data.getData() == null) return;
+
+        Toast.makeText(this, "Importing… please wait", Toast.LENGTH_LONG).show();
+        ModelImporter.importGguf(this, data.getData(), new ModelImporter.Callback() {
+            @Override public void onProgress(int percent) { }
+
+            @Override public void onDone(File f) {
+                runOnUiThread(() -> {
+                    Toast.makeText(OnPhoneActivity.this,
+                            "Imported " + f.getName(), Toast.LENGTH_LONG).show();
+                    panel.resume(); // try to refresh the list
+                });
+            }
+
+            @Override public void onError(String m) {
+                runOnUiThread(() -> Toast.makeText(OnPhoneActivity.this,
+                        "Import failed: " + m, Toast.LENGTH_LONG).show());
+            }
+        });
     }
 
     @Override
