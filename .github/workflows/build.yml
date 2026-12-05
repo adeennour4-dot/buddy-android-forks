@@ -18,12 +18,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build debug APK
+      - name: Install SDK platform 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+
+      - name: Build native libraries
+        run: |
+          chmod +x native/build.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_HOME" ./native/build.sh
+
+      - name: Build debug APK (github flavor)
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleGithubDebug
+
+      - name: Find APKs
+        if: always()
+        run: find . -name "*.apk" -not -path "*/node_modules/*"
 
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/**/*.apk
+          if-no-files-found: error
